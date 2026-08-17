@@ -1,0 +1,28 @@
+{
+  "name": "students-management-system",
+  "version": "1.0.0",
+  "description": "Student Management System built with Next.js, Firebase and Tailwind CSS",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "keywords": [
+    "nextjs",
+    "firebase",
+    "student-management",
+    "tailwindcss"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@tailwindcss/postcss": "^4.3.3",
+    "firebase": "^12.17.1",
+    "next": "^16.3.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "tailwindcss": "^4.3.3"
+  }
+}
