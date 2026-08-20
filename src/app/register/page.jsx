@@ -10,7 +10,6 @@ export default function RegisterPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState("student");
 
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -36,7 +35,7 @@ export default function RegisterPage() {
       await setDoc(doc(db, "users", user.uid), {
         name: name,
         email: email,
-        role: role,
+        role: "student",
         uid: user.uid,
       });
 
@@ -130,22 +129,6 @@ export default function RegisterPage() {
               required
               className="w-full rounded-lg border p-3 outline-none focus:ring-2 focus:ring-blue-500"
             />
-          </div>
-
-          {/* Role */}
-          <div>
-            <label className="mb-1 block font-medium">
-              Account Type
-            </label>
-
-            <select
-              value={role}
-              onChange={(event) => setRole(event.target.value)}
-              className="w-full rounded-lg border p-3 outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="student">Student</option>
-              <option value="teacher">Teacher</option>
-            </select>
           </div>
 
           {/* Register Button */}

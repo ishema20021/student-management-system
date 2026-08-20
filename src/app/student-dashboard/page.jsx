@@ -1,128 +1,166 @@
 "use client";
 
+// Import React hooks
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { onAuthStateChanged, signOut } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
 
-import { auth, db } from "../../lib/firebase";
+// Import Next.js router
+import { useRouter } from "next/navigation";
+
+// Import Firebase authentication functions
+import { onAuthStateChanged, signOut } from "firebase/auth";
+import Link from "next/link";
+import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
+
+// Import Firebase Authentication
+import { auth, db } from "../../firebase";
+
 
 export default function StudentDashboard() {
+  // Next.js router allows us to move between pages
   const router = useRouter();
 
+  // Store the currently logged-in Firebase user
   const [user, setUser] = useState(null);
-  const [student, setStudent] = useState(null);
+
+  // Keep track of whether Firebase is still checking authentication
   const [loading, setLoading] = useState(true);
+  const [summary, setSummary] = useState({ attendance: 0, present: 0, requests: 0 });
 
+
+  // Check Firebase authentication when the page loads
   useEffect(() => {
+
+    // Listen for changes to the user's authentication state
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      if (!currentUser) {
-        router.push("/login");
-        return;
-      }
 
-      setUser(currentUser);
+      // Check if Firebase found a logged-in user
+      if (currentUser) {
 
-      try {
-        const userDocument = await getDoc(
-          doc(db, "users", currentUser.uid)
-        );
-
-        if (userDocument.exists()) {
-          setStudent(userDocument.data());
+        const userDocument = await getDoc(doc(db, "users", currentUser.uid));
+        if (!userDocument.exists() || userDocument.data().role !== "student") {
+          router.replace("/teacher-dashboard");
+          return;
         }
-      } catch (error) {
-        console.error("Error getting student information:", error);
-      } finally {
-        setLoading(false);
+
+        // Save the logged-in user
+        setUser(currentUser);
+
+        Promise.all([
+          getDocs(query(collection(db, "attendance"), where("studentId", "==", currentUser.uid))),
+          getDocs(query(collection(db, "leaveRequests"), where("studentId", "==", currentUser.uid))),
+        ])
+          .then(([attendanceSnapshot, requestSnapshot]) => {
+            const attendance = attendanceSnapshot.docs.map((document) => document.data());
+            setSummary({
+              attendance: attendance.length,
+              present: attendance.filter((record) => record.status?.toLowerCase() === "present").length,
+              requests: requestSnapshot.size,
+            });
+          })
+          .catch((error) => console.error("Error loading student summary:", error));
+
+      } else {
+
+        // No user is logged in, so go to the login page
+        router.replace("/login");
       }
+
+      // Firebase has finished checking authentication
+      setLoading(false);
     });
 
+
+    // Stop listening when the component is removed
     return () => unsubscribe();
+
   }, [router]);
 
-  const handleLogout = async () => {
-    await signOut(auth);
-    router.push("/login");
-  };
 
+  // Display this while Firebase is checking the user
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center">
-        <p className="text-lg">Loading dashboard...</p>
-      </main>
+      <div className="min-h-screen flex items-center justify-center bg-gray-100">
+        <p className="text-lg text-gray-700">
+          Checking your account...
+        </p>
+      </div>
     );
   }
 
+
+  // If there is no user, don't display the dashboard
+  if (!user) {
+    return null;
+  }
+
+
+  // Logout function
+  const handleLogout = async () => {
+
+    try {
+
+      // Sign the user out of Firebase
+      await signOut(auth);
+
+      // Send the user back to the login page
+      router.replace("/login");
+
+    } catch (error) {
+
+      // Display the error in the browser console
+      console.error("Logout error:", error);
+
+    }
+  };
+
+
+  // Student dashboard
   return (
-    <main className="min-h-screen bg-gray-100">
+    <div className="min-h-screen bg-gray-100">
+      <main className="p-6">
 
-      {/* Header */}
-      <header className="flex items-center justify-between bg-blue-600 px-6 py-4 text-white">
-        <h1 className="text-2xl font-bold">
-          Student Dashboard
-        </h1>
+        {/* Welcome section */}
+        <section className="bg-white rounded-xl shadow p-6 mb-6">
 
-        <button
-          onClick={handleLogout}
-          className="rounded-lg bg-white px-4 py-2 font-semibold text-blue-600 hover:bg-gray-100"
-        >
-          Logout
-        </button>
-      </header>
-
-      {/* Main content */}
-      <section className="p-6">
-
-        <div className="rounded-xl bg-white p-6 shadow">
-
-          <h2 className="text-2xl font-bold">
-            Welcome, {student?.name || "Student"} 👋
+          <h2 className="text-2xl font-bold text-gray-900">
+            Welcome, {user.email} 👋
           </h2>
 
-          <p className="mt-2 text-gray-600">
-            {student?.email || user?.email}
+          <p className="text-gray-600 mt-2">
+            Welcome to your student management dashboard.
           </p>
 
-        </div>
+        </section>
 
-        {/* Features */}
-        <div className="mt-6 grid gap-6 md:grid-cols-3">
 
-          <div className="rounded-xl bg-white p-6 shadow">
-            <h3 className="text-xl font-bold">
-              Attendance
-            </h3>
+        <section className="rounded-xl border border-blue-100 bg-white p-8 shadow-sm">
+          <h2 className="text-2xl font-bold text-gray-900">
+            Welcome to your student portal.
+          </h2>
+          <p className="mt-2 text-gray-600">
+            Use the menu to view attendance, request leave, check reports, and message your teacher.
+          </p>
+        </section>
 
-            <p className="mt-2 text-gray-600">
-              View your attendance records.
-            </p>
+        <section className="mt-6 grid gap-4 sm:grid-cols-3">
+          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">Attendance rate</p>
+            <p className="mt-2 text-3xl font-bold text-blue-700">{summary.attendance ? Math.round((summary.present / summary.attendance) * 100) : 0}%</p>
+            <p className="mt-1 text-sm text-slate-500">{summary.present} of {summary.attendance} records present</p>
           </div>
-
-          <div className="rounded-xl bg-white p-6 shadow">
-            <h3 className="text-xl font-bold">
-              Leave Request
-            </h3>
-
-            <p className="mt-2 text-gray-600">
-              Ask for leave or report sickness.
-            </p>
+          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">Leave requests</p>
+            <p className="mt-2 text-3xl font-bold text-amber-600">{summary.requests}</p>
+            <p className="mt-1 text-sm text-slate-500">Requests submitted</p>
           </div>
-
-          <div className="rounded-xl bg-white p-6 shadow">
-            <h3 className="text-xl font-bold">
-              Reports
-            </h3>
-
-            <p className="mt-2 text-gray-600">
-              View your academic statistics and reports.
-            </p>
+          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">Quick action</p>
+            <Link href="/student-dashboard/inbox" className="mt-3 inline-block font-semibold text-blue-700 hover:text-blue-900">Open messages →</Link>
           </div>
+        </section>
 
-        </div>
+      </main>
 
-      </section>
-
-    </main>
+    </div>
   );
 }

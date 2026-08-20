@@ -1,135 +1,177 @@
 "use client";
 
+// Import React hooks
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { onAuthStateChanged, signOut } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
 
-import { auth, db } from "../../lib/firebase";
+// Import Next.js router
+import { useRouter } from "next/navigation";
+
+// Import Firebase authentication functions
+import { onAuthStateChanged, signOut } from "firebase/auth";
+import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
+
+// Import Firebase Authentication
+import { auth, db } from "../../firebase";
+
 
 export default function TeacherDashboard() {
+
+  // Create the Next.js router
   const router = useRouter();
 
+  // Store the currently logged-in teacher
   const [user, setUser] = useState(null);
-  const [teacher, setTeacher] = useState(null);
+
+  // Keep track of authentication loading
   const [loading, setLoading] = useState(true);
+  const [summary, setSummary] = useState({ students: 0, pending: 0, today: 0 });
 
+
+  // Check the Firebase authentication state
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      if (!currentUser) {
-        router.push("/login");
-        return;
-      }
 
-      setUser(currentUser);
+    // Listen for authentication changes
+    const unsubscribe = onAuthStateChanged(
+      auth,
+      async (currentUser) => {
 
-      try {
-        const userDocument = await getDoc(
-          doc(db, "users", currentUser.uid)
-        );
+        // If a user is logged in
+        if (currentUser) {
 
-        if (userDocument.exists()) {
-          setTeacher(userDocument.data());
+          const userDocument = await getDoc(doc(db, "users", currentUser.uid));
+          if (!userDocument.exists() || userDocument.data().role !== "teacher") {
+            router.replace("/student-dashboard");
+            return;
+          }
+
+          // Save the user
+          setUser(currentUser);
+
+          Promise.all([
+            getDocs(query(collection(db, "users"), where("role", "==", "student"))),
+            getDocs(query(collection(db, "leaveRequests"), where("status", "==", "pending"))),
+            getDocs(query(collection(db, "attendance"), where("date", "==", new Date().toISOString().slice(0, 10)))),
+          ])
+            .then(([studentsSnapshot, requestsSnapshot, attendanceSnapshot]) => setSummary({
+              students: studentsSnapshot.size,
+              pending: requestsSnapshot.size,
+              today: attendanceSnapshot.size,
+            }))
+            .catch((error) => console.error("Error loading teacher summary:", error));
+
+        } else {
+
+          // If nobody is logged in, go to login
+          router.replace("/login");
+
         }
-      } catch (error) {
-        console.error("Error getting teacher information:", error);
-      } finally {
+
+        // Authentication check is finished
         setLoading(false);
       }
-    });
+    );
 
+
+    // Remove the listener when leaving the page
     return () => unsubscribe();
+
   }, [router]);
 
-  const handleLogout = async () => {
-    await signOut(auth);
-    router.push("/login");
-  };
 
+  // Show loading while Firebase checks the user
   if (loading) {
+
     return (
-      <main className="flex min-h-screen items-center justify-center">
-        <p className="text-lg">Loading dashboard...</p>
-      </main>
+      <div className="min-h-screen flex items-center justify-center bg-gray-100">
+
+        <p className="text-lg text-gray-700">
+          Checking your account...
+        </p>
+
+      </div>
     );
+
   }
 
+
+  // If there is no user, don't show the dashboard
+  if (!user) {
+    return null;
+  }
+
+
+  // Logout function
+  const handleLogout = async () => {
+
+    try {
+
+      // Sign out from Firebase
+      await signOut(auth);
+
+      // Return to login page
+      router.replace("/login");
+
+    } catch (error) {
+
+      console.error("Logout error:", error);
+
+    }
+
+  };
+
+
+  // Teacher dashboard
   return (
-    <main className="min-h-screen bg-gray-100">
 
-      {/* Header */}
-      <header className="flex items-center justify-between bg-green-600 px-6 py-4 text-white">
-        <h1 className="text-2xl font-bold">
-          Teacher Dashboard
-        </h1>
+    <div className="min-h-screen bg-gray-100">
 
-        <button
-          onClick={handleLogout}
-          className="rounded-lg bg-white px-4 py-2 font-semibold text-green-600 hover:bg-gray-100"
-        >
-          Logout
-        </button>
-      </header>
+      <main className="p-6">
 
-      {/* Main content */}
-      <section className="p-6">
 
-        <div className="rounded-xl bg-white p-6 shadow">
+        {/* Welcome card */}
+        <section className="bg-white rounded-xl shadow p-6 mb-6">
 
-          <h2 className="text-2xl font-bold">
-            Welcome, {teacher?.name || "Teacher"} 👋
+          <h2 className="text-2xl font-bold text-gray-900">
+            Welcome, Teacher 👋
           </h2>
 
-          <p className="mt-2 text-gray-600">
-            {teacher?.email || user?.email}
+          <p className="text-gray-600 mt-2">
+            Logged in as: {user.email}
           </p>
 
-        </div>
+        </section>
 
-        {/* Teacher features */}
-        <div className="mt-6 grid gap-6 md:grid-cols-3">
 
-            <div className="rounded-xl bg-white p-6 shadow">
-  <h3 className="text-xl font-bold">
-    Attendance
-  </h3>
+        <section className="rounded-xl border border-blue-100 bg-white p-8 shadow-sm">
+          <h2 className="text-2xl font-bold text-gray-900">
+            Welcome to your teacher portal.
+          </h2>
+          <p className="mt-2 text-gray-600">
+            Use the menu to manage attendance, students, statistics, leave requests, and messages.
+          </p>
+        </section>
 
-  <p className="mt-2 text-gray-600">
-    Take and view student attendance.
-  </p>
-
-  <button
-    onClick={() => router.push("/attendance")}
-    className="mt-4 rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700"
-  >
-    Take Attendance
-  </button>
-</div>
-
-          <div className="rounded-xl bg-white p-6 shadow">
-            <h3 className="text-xl font-bold">
-              Leave Requests
-            </h3>
-
-            <p className="mt-2 text-gray-600">
-              Approve or reject student leave requests.
-            </p>
+        <section className="mt-6 grid gap-4 sm:grid-cols-3">
+          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">Students</p>
+            <p className="mt-2 text-3xl font-bold text-blue-700">{summary.students}</p>
+            <p className="mt-1 text-sm text-slate-500">Registered student accounts</p>
           </div>
-
-          <div className="rounded-xl bg-white p-6 shadow">
-            <h3 className="text-xl font-bold">
-              Students
-            </h3>
-
-            <p className="mt-2 text-gray-600">
-              Add and manage students.
-            </p>
+          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">Pending requests</p>
+            <p className="mt-2 text-3xl font-bold text-amber-600">{summary.pending}</p>
+            <p className="mt-1 text-sm text-slate-500">Leave and sickness reviews</p>
           </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">Today&apos;s attendance</p>
+            <p className="mt-2 text-3xl font-bold text-emerald-600">{summary.today}</p>
+            <p className="mt-1 text-sm text-slate-500">Records recorded today</p>
+          </div>
+        </section>
 
-        </div>
+      </main>
 
-      </section>
+    </div>
 
-    </main>
   );
 }
